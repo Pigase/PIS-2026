@@ -1,0 +1,162 @@
+@startuml Roadmap Service - Hexagonal Architecture
+
+!define DOMAIN_COLOR #E8F5E9
+!define APPLICATION_COLOR #E3F2FD
+!define INFRASTRUCTURE_COLOR #FFF9C4
+
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam rectangle {
+    BackgroundColor<<domain>> DOMAIN_COLOR
+    BorderColor<<domain>> #4CAF50
+    BackgroundColor<<application>> APPLICATION_COLOR
+    BorderColor<<application>> #2196F3
+    BackgroundColor<<infrastructure>> INFRASTRUCTURE_COLOR
+    BorderColor<<infrastructure>> #FFC107
+}
+
+title Гексагональная архитектура: Roadmap Service (Карьерный трекер "Как стать джуном")
+
+' ---------------- Infrastructure Layer ----------------
+package "Infrastructure Layer" <<infrastructure>> {
+
+    rectangle "REST API" as REST {
+        component "RoadmapController" as Controller
+    }
+
+    rectangle "Persistence" as Persistence {
+        component "PostgresRoadmapRepository" as PgRepo
+        component "InMemoryRoadmapRepository" as MemRepo
+    }
+
+    rectangle "External Services" as External {
+        component "GitHubPRChecker" as PRChecker
+        component "TelegramNotifier" as TelegramSvc
+    }
+
+    rectangle "Configuration" as Config {
+        component "DIContainer" as DI
+    }
+}
+
+' ---------------- Application Layer ----------------
+package "Application Layer" <<application>> {
+
+    rectangle "Inbound Ports" as InPorts {
+        interface "CreateRoadmapUseCase" as CreateUC
+        interface "CompleteStepUseCase" as CompleteUC
+        interface "GetProgressUseCase" as ProgressUC
+        interface "CheckPRUseCase" as CheckPRUC
+    }
+
+    rectangle "Outbound Ports" as OutPorts {
+        interface "RoadmapRepository" as RepoPort
+        interface "NotificationService" as NotifyPort
+        interface "PRValidationService" as PRPort
+    }
+
+    rectangle "Services" as Services {
+        component "RoadmapService" as RoadmapSvc
+    }
+}
+
+' ---------------- Domain Layer ----------------
+package "Domain Layer" <<domain>> {
+
+    rectangle "Aggregates" as Aggregates {
+        component "Roadmap" as Roadmap
+    }
+
+    rectangle "Entities" as Entities {
+        component "Step" as Step
+        component "UserProgress" as UserProgress
+    }
+
+    rectangle "Value Objects" as VOs {
+        component "StepStatus" as StepStatus
+        component "ProgressPercentage" as ProgressPct
+        component "PRLink" as PRLink
+    }
+}
+
+' ---------------- Dependencies ----------------
+
+' Infrastructure → Application
+Controller --> CreateUC : <<uses>>
+Controller --> CompleteUC : <<uses>>
+Controller --> ProgressUC : <<uses>>
+Controller --> CheckPRUC : <<uses>>
+
+PgRepo ..|> RepoPort : <<implements>>
+MemRepo ..|> RepoPort : <<implements>>
+PRChecker ..|> PRPort : <<implements>>
+TelegramSvc ..|> NotifyPort : <<implements>>
+
+DI --> Controller : <<creates>>
+DI --> PgRepo : <<creates>>
+DI --> PRChecker : <<creates>>
+DI --> TelegramSvc : <<creates>>
+DI --> RoadmapSvc : <<creates>>
+
+' Application internal
+RoadmapSvc ..|> CreateUC : <<implements>>
+RoadmapSvc ..|> CompleteUC : <<implements>>
+RoadmapSvc ..|> ProgressUC : <<implements>>
+RoadmapSvc ..|> CheckPRUC : <<implements>>
+
+RoadmapSvc --> RepoPort : <<depends>>
+RoadmapSvc --> NotifyPort : <<depends>>
+RoadmapSvc --> PRPort : <<depends>>
+
+' Application → Domain
+RoadmapSvc --> Roadmap : <<uses>>
+RoadmapSvc --> Step : <<uses>>
+RoadmapSvc --> UserProgress : <<uses>>
+RoadmapSvc --> StepStatus : <<uses>>
+RoadmapSvc --> ProgressPct : <<uses>>
+
+' Domain relations
+Roadmap *-- Step : contains
+UserProgress --> Step : tracks
+UserProgress --> StepStatus : has
+Roadmap --> UserProgress : for each user
+
+note right of Roadmap
+<b>Агрегат: Roadmap</b>
+----
+• roadmapId: UUID  
+• title: String  
+• steps: List<Step>  
+• requiredSkill: String  
+----
+<b>Business Rules:</b>
+• Шаги выполняются последовательно  
+• Для выполнения шага может быть PR  
+• Прогресс пересчитывается при завершении шага  
+end note
+
+note right of Step
+<b>Entity: Step</b>
+----
+• stepId: UUID  
+• title: String  
+• description: String  
+• requiredPR: bool  
+• estimatedHours: int  
+end note
+
+legend right
+  |<DOMAIN_COLOR>| <b>Domain Layer</b> |
+  | Чистая бизнес-логика |
+  | Roadmap, Step, Progress |
+  | Не зависит от фреймворков |
+  |<APPLICATION_COLOR>| <b>Application Layer</b> |
+  | Use-case интерфейсы (порты) |
+  | RoadmapService (сервис) |
+  |<INFRASTRUCTURE_COLOR>| <b>Infrastructure Layer</b> |
+  | REST Controller |
+  | PostgreSQL / InMemory репозитории |
+  | GitHub API, Telegram уведомления |
+endlegend
+
+@enduml

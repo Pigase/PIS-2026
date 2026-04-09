@@ -1,0 +1,184 @@
+syntax = "proto3";
+
+package roadmap;
+
+// ========================================
+// Messages (Data Models)
+// Предметная область: Roadmaps «Как стать джуном»
+// ========================================
+
+// Сложность дорожной карты
+message Difficulty {
+  string level = 1;           // "beginner", "junior", "middle", "senior"
+  int32 estimated_weeks = 2;  // 4
+  int32 min_hours_per_week = 3; // 5
+  int32 total_hours = 4;       // 20
+}
+
+// Шаг дорожной карты
+message Step {
+  string step_id = 1;          // "ST-001"
+  string title = 2;            // "Git основы"
+  string description = 3;      // "Изучить базовые команды Git"
+  int32 order = 4;             // 1
+  bool required_pr = 5;        // true/false
+  string pr_link_template = 6; // Опционально
+  int32 estimated_hours = 7;   // 5
+}
+
+// Дорожная карта (Write Model + Read Model)
+message Roadmap {
+  string roadmap_id = 1;       // "RM-2024-001"
+  string title = 2;            // "Как стать джуном"
+  string description = 3;      // "Путь от новичка до первого PR"
+  string author_id = 4;        // "AUTHOR-001"
+  Difficulty difficulty = 5;   // Сложность
+  repeated Step steps = 6;     // Список шагов
+  string status = 7;           // "DRAFT", "PUBLISHED", "ARCHIVED"
+  int64 created_at = 8;        // Unix timestamp
+  int64 updated_at = 9;        // Unix timestamp
+  int64 published_at = 10;     // Unix timestamp (опционально)
+  int64 archived_at = 11;      // Unix timestamp (опционально)
+}
+
+// Прогресс пользователя
+message UserProgress {
+  string user_id = 1;          // "USER-001"
+  string roadmap_id = 2;       // "RM-2024-001"
+  string roadmap_title = 3;    // "Как стать джуном"
+  repeated string completed_step_ids = 4; // ["ST-001", "ST-002"]
+  int32 completed_count = 5;   // 2
+  int32 total_steps = 6;       // 5
+  float percentage = 7;        // 40.0
+  map<string, string> pr_links = 8; // {"ST-001": "https://github.com/pr/1"}
+  int64 started_at = 9;        // Unix timestamp
+  int64 completed_at = 10;     // Unix timestamp (опционально)
+  bool is_completed = 11;      // false
+}
+
+// ========================================
+// Request/Response Messages
+// ========================================
+
+// --- CreateRoadmap ---
+message CreateRoadmapRequest {
+  string title = 1;
+  string description = 2;
+  string author_id = 3;
+  string difficulty_level = 4;  // "beginner", "junior", "middle", "senior"
+  repeated string step_titles = 5;  // ["Git", "Python", "PR"]
+}
+
+message CreateRoadmapResponse {
+  string roadmap_id = 1;
+  bool success = 2;
+  string error_message = 3;
+}
+
+// --- GetRoadmap ---
+message GetRoadmapRequest {
+  string roadmap_id = 1;
+}
+
+message GetRoadmapResponse {
+  Roadmap roadmap = 1;
+  bool found = 2;
+}
+
+// --- AddStep ---
+message AddStepRequest {
+  string roadmap_id = 1;
+  string step_title = 2;
+  string step_description = 3;
+  int32 step_order = 4;
+  bool requires_pr = 5;
+}
+
+message AddStepResponse {
+  bool success = 1;
+  string step_id = 2;
+  string error_message = 3;
+}
+
+// --- PublishRoadmap ---
+message PublishRoadmapRequest {
+  string roadmap_id = 1;
+}
+
+message PublishRoadmapResponse {
+  bool success = 1;
+  string error_message = 2;
+}
+
+// --- CompleteStep ---
+message CompleteStepRequest {
+  string user_id = 1;
+  string roadmap_id = 2;
+  string step_id = 3;
+  string pr_link = 4;  // Опционально
+}
+
+message CompleteStepResponse {
+  bool success = 1;
+  string error_message = 2;
+  bool roadmap_completed = 3;  // Если карта полностью пройдена
+}
+
+// --- GetUserProgress ---
+message GetUserProgressRequest {
+  string user_id = 1;
+  string roadmap_id = 2;
+}
+
+message GetUserProgressResponse {
+  UserProgress progress = 1;
+  bool found = 2;
+}
+
+// --- ListPublishedRoadmaps ---
+message ListPublishedRoadmapsRequest {
+  int32 limit = 1;               // Максимум карт (по умолчанию 50)
+  int32 offset = 2;              // Смещение для пагинации
+  string difficulty_level = 3;   // Фильтр по сложности (опционально)
+}
+
+message ListPublishedRoadmapsResponse {
+  repeated Roadmap roadmaps = 1;
+  int32 total_count = 2;
+}
+
+// --- StreamProgress (Server-side streaming) ---
+message StreamProgressRequest {
+  string user_id = 1;
+  string roadmap_id = 2;
+}
+
+// ========================================
+// Service Definition
+// ========================================
+
+service RoadmapService {
+  // Unary RPC: Создать дорожную карту
+  rpc CreateRoadmap(CreateRoadmapRequest) returns (CreateRoadmapResponse);
+  
+  // Unary RPC: Получить дорожную карту по ID
+  rpc GetRoadmap(GetRoadmapRequest) returns (GetRoadmapResponse);
+  
+  // Unary RPC: Добавить шаг в карту
+  rpc AddStep(AddStepRequest) returns (AddStepResponse);
+  
+  // Unary RPC: Опубликовать карту
+  rpc PublishRoadmap(PublishRoadmapRequest) returns (PublishRoadmapResponse);
+  
+  // Unary RPC: Выполнить шаг
+  rpc CompleteStep(CompleteStepRequest) returns (CompleteStepResponse);
+  
+  // Unary RPC: Получить прогресс пользователя
+  rpc GetUserProgress(GetUserProgressRequest) returns (GetUserProgressResponse);
+  
+  // Unary RPC: Список опубликованных карт
+  rpc ListPublishedRoadmaps(ListPublishedRoadmapsRequest) returns (ListPublishedRoadmapsResponse);
+  
+  // Server-side streaming: Стрим прогресса пользователя (real-time обновления)
+  rpc StreamProgress(StreamProgressRequest) returns (stream UserProgress);
+}
